@@ -205,6 +205,5 @@ $$;
 --   game_state (UPDATE events)
 --   games (INSERT, UPDATE events)
 
--- Or via SQL (Supabase-specific):
--- ALTER PUBLICATION supabase_realtime ADD TABLE game_state;
--- ALTER PUBLICATION supabase_realtime ADD TABLE games;
+ALTER PUBLICATION supabase_realtime ADD TABLE game_state;
+ALTER PUBLICATION supabase_realtime ADD TABLE games;

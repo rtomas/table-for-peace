@@ -16,7 +16,7 @@ let onBothPeaceCb  = null;
 
 // ─── Peace icon elements ──────────────────────────────────────────────────────
 
-export function setPeaceIcon(emoji, isMine) {
+function setPeaceIcon(emoji, isMine) {
   const el = document.getElementById(isMine ? 'peace-icon-mine' : 'peace-icon-opp');
   if (!el) return;
   el.textContent = emoji;

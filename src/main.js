@@ -5,7 +5,7 @@
 
 import { initScreens, showScreen } from './ui/screens.js';
 import { mountCountryPicker, codeToFlag } from './ui/countryPicker.js';
-import { initReactionBar, setupReactions, sendReaction, setPeaceIcon, resetPeaceState } from './ui/reactions.js';
+import { initReactionBar, setupReactions, sendReaction, resetPeaceState } from './ui/reactions.js';
 import { signInAnonymously } from './supabase/auth.js';
 import { startMatchmaking } from './supabase/matchmaking.js';
 import { subscribeToGameState, subscribeToGame, commitMove, fetchGameState, fetchGame, abandonGame, completeGame } from './supabase/gameSync.js';
@@ -31,7 +31,6 @@ const app = {
   myPlayer: null,      // 0 or 1
   oppName: null,
   oppCountry: null,
-  isLocal: false,
 
   // Live game state (mirrors DB)
   board: null,
@@ -73,7 +72,6 @@ async function init() {
 
 function wireLanding() {
   $('btn-play').addEventListener('click', () => { showScreen('setup'); wireSetup(); });
-  $('btn-local').addEventListener('click', startLocalGame);
 }
 
 // ─── Setup Screen ─────────────────────────────────────────────────────────────
@@ -83,36 +81,41 @@ let countryPicker = null;
 let _setupWired = false;
 
 function wireSetup() {
-  const nameInput = $('input-name');
   const findBtn = $('btn-find-match');
 
-  // Rebuild country picker (needed each time since DOM is recreated)
   countryPicker = mountCountryPicker($('country-picker'), () => checkSetupReady());
   findBtn.disabled = true;
 
-  // Only add these listeners once
+  // Try to pre-select from browser locale
+  const detected = detectCountryCode();
+  if (detected) countryPicker.setValue(detected);
+
   if (!_setupWired) {
     _setupWired = true;
-    nameInput.addEventListener('input', checkSetupReady);
     $('btn-back-landing').addEventListener('click', () => showScreen('landing'));
     findBtn.addEventListener('click', onFindMatch);
   }
 
   function checkSetupReady() {
-    const hasName = nameInput.value.trim().length > 0;
-    const hasCountry = !!countryPicker.getValue();
-    findBtn.disabled = !(hasName && hasCountry);
+    findBtn.disabled = !countryPicker.getValue();
   }
 }
 
-async function onFindMatch() {
-  const nameVal = $('input-name').value.trim().slice(0, 20);
-  const countryVal = countryPicker.getValue();
-  if (!nameVal || !countryVal) return;
+function detectCountryCode() {
+  const locales = navigator.languages?.length ? navigator.languages : [navigator.language];
+  for (const locale of locales) {
+    const parts = locale.split('-');
+    if (parts.length >= 2) return parts[parts.length - 1].toUpperCase();
+  }
+  return null;
+}
 
-  app.name    = nameVal;
+async function onFindMatch() {
+  const countryVal = countryPicker.getValue();
+  if (!countryVal) return;
+
+  app.name    = countryVal.name.slice(0, 20);
   app.country = countryVal.code;
-  app.isLocal = false;
 
   showScreen('matchmaking');
   wireMatchmaking();
@@ -183,27 +186,6 @@ function cancelMatchmaking() {
   showScreen('landing');
 }
 
-// ─── Local Game ───────────────────────────────────────────────────────────────
-
-function startLocalGame() {
-  app.isLocal  = true;
-  app.myPlayer = 0;
-  app.name     = 'Player 1';
-  app.oppName  = 'Player 2';
-  app.country  = 'US';
-  app.oppCountry = 'FR';
-  initGameState({
-    board:      [...INITIAL_BOARD],
-    bar:        [...INITIAL_BAR],
-    borne_off:  [...INITIAL_BORNE_OFF],
-    turn:       0,
-    phase:      PHASE.ROLLING,
-    dice:       null,
-    moves_left: [],
-  });
-  enterGame();
-}
-
 // ─── Game Screen ──────────────────────────────────────────────────────────────
 
 async function enterGame() {
@@ -218,16 +200,10 @@ async function enterGame() {
 
   // Wire reaction bar
   initReactionBar($('reaction-bar'), (emoji) => {
-    if (app.presenceChannel) {
-      sendReaction(app.presenceChannel, emoji, app.myPlayer);
-    } else {
-      setPeaceIcon(emoji, true);
-    }
+    sendReaction(app.presenceChannel, emoji, app.myPlayer);
   });
 
-  if (!app.isLocal) {
-    await loadOnlineGame();
-  }
+  await loadOnlineGame();
 
   renderFrame();
 }
@@ -272,7 +248,7 @@ function updatePlayerBars() {
   const oppFlag = codeToFlag(app.oppCountry);
 
   // Player0 is always at the bottom of the board
-  const isMyPlayerBottom = app.myPlayer === 0 || app.isLocal;
+  const isMyPlayerBottom = app.myPlayer === 0;
 
   const myLabel  = `You are playing for Peace from`;
   const oppLabel = `Playing for Peace from`;
@@ -312,7 +288,6 @@ function onCanvasInput(hit) {
 }
 
 function isMyTurn() {
-  if (app.isLocal) return true; // local: always active
   return app.turn === app.myPlayer;
 }
 
@@ -432,7 +407,7 @@ async function executeMove(move) {
   const winner = checkWin(app.borneOff);
   if (winner !== null) {
     app.phase = PHASE.ENDED;
-    if (!app.isLocal) await completeGame(app.gameId, winner);
+    await completeGame(app.gameId, winner);
     commitState();
     showResult(winner);
     return;
@@ -497,8 +472,6 @@ function onGameMetaChange(row) {
 // ─── Commit State ─────────────────────────────────────────────────────────────
 
 function commitState() {
-  if (app.isLocal) return; // local: no DB
-
   const stateToCommit = {
     board:       app.board,
     bar:         app.bar,
@@ -556,10 +529,8 @@ function renderFrame() {
 // ─── Presence / Disconnect ───────────────────────────────────────────────────
 
 function onOpponentDisconnect() {
-  if (!app.isLocal) {
-    abandonGame(app.gameId);
-    showAbandoned();
-  }
+  abandonGame(app.gameId);
+  showAbandoned();
 }
 
 function onOpponentReconnect() {
@@ -598,8 +569,8 @@ function showResult(winner) {
 
   $('btn-rematch').addEventListener('click', () => {
     cleanupGame();
-    if (app.isLocal) startLocalGame();
-    else { showScreen('setup'); wireSetup(); }
+    showScreen('setup');
+    wireSetup();
   }, { once: true });
 
   $('btn-home').addEventListener('click', () => {

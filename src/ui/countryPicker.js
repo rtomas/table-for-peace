@@ -206,7 +206,13 @@ export function mountCountryPicker(container, onChange) {
 
   renderList();
 
+  function setValue(code) {
+    const country = COUNTRIES.find(c => c.code === code.toUpperCase());
+    if (country) select(country.code, country.name);
+  }
+
   return {
     getValue: () => selected,
+    setValue,
   };
 }
