@@ -44,7 +44,7 @@ Set them as environment variables in Vercel (see step below) — `src/config.js`
 3. Import your GitHub repository
 4. Before deploying, go to **Environment Variables** and add:
    - `SUPABASE_URL` = your project URL (e.g. `https://xxxx.supabase.co`)
-   - `SUPABASE_ANON` = your anon/public key
+   - `SUPABASE_ANON_KEY` = your anon/public key
 5. Click **Deploy**
 
 Every `git push` to `main` will auto-deploy. To update credentials later: go to **Project Settings → Environment Variables** in Vercel and redeploy.
