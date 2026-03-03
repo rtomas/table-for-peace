@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Table for Peace</title>
+  <link rel="stylesheet" href="./styles/main.css?v=3" />
+  <script type="importmap">
+  {
+    "imports": {
+      "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@2"
+    }
+  }
+  </script>
+</head>
+<body>
+
+  <!-- SCREEN: Landing -->
+  <section id="screen-landing" class="screen active">
+    <div class="landing-content">
+      <h1 class="game-title">
+        <span class="title-en">Table for Peace</span>
+        <span class="title-ar">الطاولة من أجل السلام</span>
+      </h1>
+      <p class="intro-text">
+        Backgammon originated in this region over 5,000 years ago. Today it is played in Iran, Turkey, Lebanon, Israel, Palestine, Egypt, Syria, and Jordan—in cafes, markets, and homes. It predates all current borders. It is common ground.
+      </p>
+      <p class="intro-coda">
+        The work does not propose a solution. It proposes a meeting.
+      </p>
+      <button id="btn-play" class="btn-primary">Play / العب</button>
+      <button id="btn-local" class="btn-secondary">Local 2-Player</button>
+    </div>
+  </section>
+
+  <!-- SCREEN: Setup (name + country) -->
+  <section id="screen-setup" class="screen">
+    <div class="setup-content">
+      <h2>Who are you? / من أنت؟</h2>
+      <div class="form-group">
+        <label for="input-name">Name / الاسم</label>
+        <input id="input-name" type="text" maxlength="20" placeholder="Your name" autocomplete="off" />
+      </div>
+      <div class="form-group">
+        <label for="country-picker">Country / البلد</label>
+        <div id="country-picker"></div>
+      </div>
+      <button id="btn-find-match" class="btn-primary" disabled>Find Match / ابحث عن مباراة</button>
+      <button id="btn-back-landing" class="btn-text">← Back</button>
+    </div>
+  </section>
+
+  <!-- SCREEN: Matchmaking / Waiting -->
+  <section id="screen-matchmaking" class="screen">
+    <div class="matchmaking-content">
+      <div class="spinner"></div>
+      <p class="status-en">Finding an opponent from another country…</p>
+      <p class="status-ar">البحث عن خصم من بلد آخر…</p>
+      <p id="matchmaking-timer" class="timer-text">0s</p>
+      <button id="btn-play-anyone" class="btn-secondary" style="display:none">
+        Play Anyone / العب مع أي شخص
+      </button>
+      <button id="btn-cancel-match" class="btn-text">Cancel / إلغاء</button>
+    </div>
+  </section>
+
+  <!-- SCREEN: Game -->
+  <section id="screen-game" class="screen">
+    <div class="game-layout">
+
+      <!-- Top player info -->
+      <div id="player-top" class="player-bar">
+        <span id="label-top" class="player-label"></span>
+        <span id="flag-top" class="flag-icon"></span>
+        <span id="borne-off-top" class="borne-off-count">0</span>
+      </div>
+
+      <!-- Canvas area -->
+      <div class="canvas-wrapper">
+        <canvas id="game-canvas"></canvas>
+        <div id="disconnect-banner" class="disconnect-banner hidden">
+          <span class="disconnect-en">Opponent disconnected. Waiting…</span>
+          <span class="disconnect-ar">انقطع الاتصال. في الانتظار…</span>
+          <span id="disconnect-countdown">60</span>s
+        </div>
+      </div>
+
+      <!-- Bottom player info -->
+      <div id="player-bottom" class="player-bar">
+        <span id="label-bottom" class="player-label"></span>
+        <span id="flag-bottom" class="flag-icon"></span>
+        <span id="borne-off-bottom" class="borne-off-count">0</span>
+      </div>
+
+      <!-- Reaction bar -->
+      <div id="reaction-bar" class="reaction-bar">
+        <button class="reaction-btn" data-emoji="🕊️">🕊️</button>
+        <button class="reaction-btn" data-emoji="👏">👏</button>
+        <button class="reaction-btn" data-emoji="🤝">🤝</button>
+        <button class="reaction-btn" data-emoji="❤️">❤️</button>
+      </div>
+
+    </div>
+
+    <!-- Persistent peace icons (appear when a player commits a reaction) -->
+    <div id="peace-icon-mine" class="peace-icon peace-icon-mine"></div>
+    <div id="peace-icon-opp"  class="peace-icon peace-icon-opp"></div>
+
+    <!-- Peace ending overlay (shown when both players commit a reaction) -->
+    <div id="peace-ending" class="peace-ending hidden">
+      <div class="peace-ending-emoji" id="peace-emoji-left"></div>
+      <div class="peace-ending-word">peace</div>
+      <div class="peace-ending-emoji" id="peace-emoji-right"></div>
+    </div>
+  </section>
+
+  <!-- SCREEN: Result -->
+  <section id="screen-result" class="screen">
+    <div class="result-content">
+      <div id="result-emoji" class="result-emoji">🏆</div>
+      <h2 id="result-title-en" class="result-title"></h2>
+      <h2 id="result-title-ar" class="result-title result-title-ar"></h2>
+      <p id="result-detail" class="result-detail"></p>
+      <button id="btn-rematch" class="btn-primary">Rematch / مباراة أخرى</button>
+      <button id="btn-home" class="btn-secondary">Home / الرئيسية</button>
+    </div>
+  </section>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
