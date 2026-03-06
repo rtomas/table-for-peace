@@ -147,7 +147,6 @@ function wireMatchmaking() {
     $('btn-cancel-match').addEventListener('click', cancelMatchmaking);
     $('btn-play-anyone').addEventListener('click', () => {
       $('btn-play-anyone').style.display = 'none';
-      app.matchmakingHandle?.playAnyone();
     });
   }
 
@@ -166,9 +165,6 @@ function startMatchmakingFlow() {
     country:   app.country,
     name:      app.name,
     onWaiting: () => {/* already showing spinner */},
-    onPlayAnyone: () => {
-      $('btn-play-anyone').style.display = '';
-    },
     onMatch: (matchInfo) => {
       clearInterval(app._matchmakingTimerInterval);
       app.gameId    = matchInfo.game_id;

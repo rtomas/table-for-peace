@@ -1,7 +1,5 @@
 import { getSupabase } from './client.js';
 
-const MATCH_TIMEOUT_MS = 60_000;
-
 /**
  * Attempt to claim a match via the RPC function.
  *
@@ -70,11 +68,9 @@ export async function leaveLobby(userId) {
  * @param {object} params - { userId, country, name, onWaiting, onPlayAnyone, onMatch }
  * @returns {function} cancel function
  */
-export function startMatchmaking({ userId, country, name, onWaiting, onPlayAnyone, onMatch }) {
+export function startMatchmaking({ userId, country, name, onWaiting, onMatch }) {
   let cancelled = false;
   let lobbyChannel = null;
-  let timeoutId = null;
-  let playAnyoneTimeoutId = null;
 
   async function attempt(anyCountry) {
     if (cancelled) return;
@@ -97,13 +93,6 @@ export function startMatchmaking({ userId, country, name, onWaiting, onPlayAnyon
 
       onWaiting?.();
 
-      // After 60s, offer "play anyone"
-      if (!anyCountry) {
-        playAnyoneTimeoutId = setTimeout(() => {
-          if (!cancelled) onPlayAnyone?.();
-        }, MATCH_TIMEOUT_MS);
-      }
-
     } catch (err) {
       console.error('Matchmaking error:', err);
     }
@@ -111,21 +100,13 @@ export function startMatchmaking({ userId, country, name, onWaiting, onPlayAnyon
 
   function cleanup() {
     cancelled = true;
-    clearTimeout(timeoutId);
-    clearTimeout(playAnyoneTimeoutId);
     if (lobbyChannel) {
       lobbyChannel.unsubscribe();
       lobbyChannel = null;
     }
   }
 
-  attempt(false);
+  attempt(true);
 
-  return {
-    cancel: cleanup,
-    playAnyone: () => {
-      if (lobbyChannel) { lobbyChannel.unsubscribe(); lobbyChannel = null; }
-      attempt(true);
-    },
-  };
+  return { cancel: cleanup };
 }

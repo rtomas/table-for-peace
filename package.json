@@ -2,6 +2,6 @@
   "name": "backgammon-for-peace",
   "version": "1.0.0",
   "scripts": {
-    "dev": "npx serve . -l 3000"
+    "dev": "node build.js && npx serve . -l 3000"
   }
 }
