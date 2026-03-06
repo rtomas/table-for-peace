@@ -7,7 +7,7 @@ import { initScreens, showScreen } from './ui/screens.js';
 import { mountCountryPicker, codeToFlag } from './ui/countryPicker.js';
 import { initReactionBar, setupReactions, sendReaction, resetPeaceState, triggerBotReaction } from './ui/reactions.js';
 import { signInAnonymously } from './supabase/auth.js';
-import { startMatchmaking } from './supabase/matchmaking.js';
+import { startMatchmaking, leaveLobby } from './supabase/matchmaking.js';
 import { pickBotMove } from './game/bot.js';
 import { subscribeToGameState, subscribeToGame, commitMove, fetchGameState, fetchGame, abandonGame, completeGame } from './supabase/gameSync.js';
 import { setupPresence } from './supabase/presence.js';
@@ -200,6 +200,7 @@ function playVsBot() {
   app.matchmakingHandle?.cancel();
   clearInterval(app._matchmakingTimerInterval);
   clearTimeout(app._botBtnTimeout);
+  if (app.user) leaveLobby(app.user.id);
 
   app.isBotGame  = true;
   app.myPlayer   = 0;
