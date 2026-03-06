@@ -69,7 +69,7 @@ Serve the project with any static file server:
 python3 -m http.server 8080
 
 # Node
-npx serve .
+npx serve . 
 
 # Or any other static server
 ```
