@@ -37,8 +37,9 @@ export function resetPeaceState() {
     const el = document.getElementById(id);
     if (el) { el.textContent = ''; el.classList.remove('visible'); }
   }
-  document.querySelectorAll('.reaction-btn.committed')
-    .forEach(b => b.classList.remove('committed'));
+  document.querySelectorAll('.reaction-btn').forEach(b => {
+    b.classList.remove('committed', 'bot-selected');
+  });
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────
@@ -51,6 +52,7 @@ export function resetPeaceState() {
  */
 export function setupReactions(channel, myPlayerIndex, onBothPeace) {
   onBothPeaceCb = onBothPeace ?? null;
+  if (!channel) return;
 
   channel.on('broadcast', { event: 'reaction' }, ({ payload }) => {
     if (payload.from !== myPlayerIndex) {
@@ -72,10 +74,26 @@ export function sendReaction(channel, emoji, myPlayerIndex) {
   myPeaceEmoji = emoji;
   setPeaceIcon(emoji, true);
 
-  channel.send({
+  channel?.send({
     type: 'broadcast',
     event: 'reaction',
     payload: { emoji, from: myPlayerIndex },
+  });
+
+  checkBothPeace();
+}
+
+/**
+ * Simulate the bot selecting an emoji — sets opponent peace icon
+ * and highlights the matching button in the reaction bar.
+ */
+export function triggerBotReaction(emoji) {
+  oppPeaceEmoji = emoji;
+  setPeaceIcon(emoji, false);
+
+  // Highlight the matching button in the bar as bot-selected
+  document.querySelectorAll('.reaction-btn').forEach(b => {
+    b.classList.toggle('bot-selected', b.dataset.emoji === emoji);
   });
 
   checkBothPeace();

@@ -397,6 +397,7 @@ html, body {
 .reaction-btn:hover { background: var(--bg-card); transform: scale(1.2); }
 .reaction-btn:active { transform: scale(0.9); }
 .reaction-btn.committed { background: var(--bg-card); outline: 2px solid var(--accent); }
+.reaction-btn.bot-selected { background: var(--bg-card); outline: 2px solid #e05; opacity: 0.75; }
 
 /* ===== PEACE ICONS (persistent, shown while one player has committed) ===== */
 .peace-icon {

@@ -5,9 +5,10 @@
 
 import { initScreens, showScreen } from './ui/screens.js';
 import { mountCountryPicker, codeToFlag } from './ui/countryPicker.js';
-import { initReactionBar, setupReactions, sendReaction, resetPeaceState } from './ui/reactions.js';
+import { initReactionBar, setupReactions, sendReaction, resetPeaceState, triggerBotReaction } from './ui/reactions.js';
 import { signInAnonymously } from './supabase/auth.js';
 import { startMatchmaking } from './supabase/matchmaking.js';
+import { pickBotMove } from './game/bot.js';
 import { subscribeToGameState, subscribeToGame, commitMove, fetchGameState, fetchGame, abandonGame, completeGame } from './supabase/gameSync.js';
 import { setupPresence } from './supabase/presence.js';
 import { Renderer } from './renderer/renderer.js';
@@ -44,6 +45,9 @@ const app = {
   // UI
   selectedPtIdx: null,
   validMovesForSelected: [],
+
+  // Bot game
+  isBotGame: false,
 
   // Channels / subscriptions
   presenceChannel: null,
@@ -138,8 +142,9 @@ async function onFindMatch() {
 let _matchmakingWired = false;
 
 function wireMatchmaking() {
-  // Reset play-anyone button state
+  // Reset button states
   $('btn-play-anyone').style.display = 'none';
+  $('btn-play-bot').style.display = 'none';
   $('matchmaking-timer').textContent = '0s';
 
   if (!_matchmakingWired) {
@@ -148,6 +153,7 @@ function wireMatchmaking() {
     $('btn-play-anyone').addEventListener('click', () => {
       $('btn-play-anyone').style.display = 'none';
     });
+    $('btn-play-bot').addEventListener('click', playVsBot);
   }
 
   // Timer display (reset each time)
@@ -157,6 +163,12 @@ function wireMatchmaking() {
     seconds++;
     $('matchmaking-timer').textContent = `${seconds}s`;
   }, 1000);
+
+  // Show bot button after 15s
+  clearTimeout(app._botBtnTimeout);
+  app._botBtnTimeout = setTimeout(() => {
+    $('btn-play-bot').style.display = '';
+  }, 15_000);
 }
 
 function startMatchmakingFlow() {
@@ -167,6 +179,7 @@ function startMatchmakingFlow() {
     onWaiting: () => {/* already showing spinner */},
     onMatch: (matchInfo) => {
       clearInterval(app._matchmakingTimerInterval);
+      clearTimeout(app._botBtnTimeout);
       app.gameId    = matchInfo.game_id;
       app.myPlayer  = matchInfo.player_role;
       app.oppName   = matchInfo.opp_name;
@@ -179,7 +192,21 @@ function startMatchmakingFlow() {
 function cancelMatchmaking() {
   app.matchmakingHandle?.cancel();
   clearInterval(app._matchmakingTimerInterval);
+  clearTimeout(app._botBtnTimeout);
   showScreen('landing');
+}
+
+function playVsBot() {
+  app.matchmakingHandle?.cancel();
+  clearInterval(app._matchmakingTimerInterval);
+  clearTimeout(app._botBtnTimeout);
+
+  app.isBotGame  = true;
+  app.myPlayer   = 0;
+  app.oppName    = 'Peace Bot';
+  app.oppCountry = null; // renders as ❤️
+
+  enterGame();
 }
 
 // ─── Game Screen ──────────────────────────────────────────────────────────────
@@ -199,9 +226,27 @@ async function enterGame() {
     sendReaction(app.presenceChannel, emoji, app.myPlayer);
   });
 
-  await loadOnlineGame();
+  if (app.isBotGame) {
+    loadBotGame();
+  } else {
+    await loadOnlineGame();
+  }
 
   renderFrame();
+}
+
+function loadBotGame() {
+  setupReactions(null, app.myPlayer, showPeaceEnding);
+  initGameState({
+    board:      [...INITIAL_BOARD],
+    bar:        [...INITIAL_BAR],
+    borne_off:  [...INITIAL_BORNE_OFF],
+    turn:       0,
+    phase:      PHASE.ROLLING,
+    dice:       null,
+    moves_left: [],
+  });
+
 }
 
 async function loadOnlineGame() {
@@ -241,7 +286,7 @@ function initGameState(stateRow) {
 
 function updatePlayerBars() {
   const myFlag  = codeToFlag(app.country);
-  const oppFlag = codeToFlag(app.oppCountry);
+  const oppFlag = app.isBotGame ? '❤️' : codeToFlag(app.oppCountry);
 
   // Player0 is always at the bottom of the board
   const isMyPlayerBottom = app.myPlayer === 0;
@@ -403,7 +448,7 @@ async function executeMove(move) {
   const winner = checkWin(app.borneOff);
   if (winner !== null) {
     app.phase = PHASE.ENDED;
-    await completeGame(app.gameId, winner);
+    if (!app.isBotGame) await completeGame(app.gameId, winner);
     commitState();
     showResult(winner);
     return;
@@ -445,6 +490,76 @@ function advanceTurn() {
 
   commitState();
   renderFrame();
+
+  if (app.isBotGame && app.turn !== app.myPlayer) {
+    doBotTurn();
+  }
+}
+
+async function doBotTurn() {
+  await new Promise(r => setTimeout(r, 600));
+  if (!app.isBotGame) return; // game may have ended
+
+  // Roll
+  const dice = rollDice();
+  let ml = movesLeftFromRoll(dice);
+  ml = resolveMaximumMoves(app.board, app.bar, app.turn, ml);
+  app.dice = dice;
+  app.movesLeft = ml;
+
+  if (isForcedPass(app.board, app.bar, app.turn, ml)) {
+    showNoMovesToast();
+    await new Promise(r => setTimeout(r, 1200));
+    advanceTurn();
+    return;
+  }
+
+  app.phase = canBearOff(app.board, app.bar, app.turn) ? PHASE.BEARING : PHASE.MOVING;
+  renderFrame();
+
+  while (app.movesLeft.length > 0) {
+    await new Promise(r => setTimeout(r, 350));
+    const move = pickBotMove(app.board, app.bar, app.turn, app.movesLeft);
+    if (!move) break;
+
+    const fromCount = move.from === -1 ? app.bar[app.turn] : Math.abs(app.board[move.from]);
+    const toCount   = move.to   === -1 ? 0                  : Math.abs(app.board[move.to]);
+    await app.renderer.animateMove(move.from, move.to, app.turn, fromCount, toCount);
+
+    const result = applyMove(app.board, app.bar, app.borneOff, app.turn, move, move.die, app.movesLeft);
+    app.board     = result.board;
+    app.bar       = result.bar;
+    app.borneOff  = result.borneOff;
+    app.movesLeft = result.movesLeft;
+
+    const winner = checkWin(app.borneOff);
+    if (winner !== null) {
+      app.phase = PHASE.ENDED;
+      showResult(winner);
+      return;
+    }
+
+    if (app.movesLeft.length > 0) {
+      app.movesLeft = resolveMaximumMoves(app.board, app.bar, app.turn, app.movesLeft);
+    }
+
+    if (app.movesLeft.length > 0 && isForcedPass(app.board, app.bar, app.turn, app.movesLeft)) {
+      showNoMovesToast();
+      await new Promise(r => setTimeout(r, 1200));
+      break;
+    }
+
+    app.phase = canBearOff(app.board, app.bar, app.turn) ? PHASE.BEARING : PHASE.MOVING;
+    renderFrame();
+  }
+
+  // Bot selects ❤️ after its first move
+  if (!app._botReacted) {
+    app._botReacted = true;
+    triggerBotReaction('❤️');
+  }
+
+  advanceTurn();
 }
 
 // ─── Remote State Sync ────────────────────────────────────────────────────────
@@ -468,6 +583,7 @@ function onGameMetaChange(row) {
 // ─── Commit State ─────────────────────────────────────────────────────────────
 
 function commitState() {
+  if (app.isBotGame) return;
   const stateToCommit = {
     board:       app.board,
     bar:         app.bar,
@@ -605,6 +721,8 @@ function showPeaceEnding(myEmoji, oppEmoji) {
 }
 
 function cleanupGame() {
+  app.isBotGame = false;
+  app._botReacted = false;
   resetPeaceState();
   const layout = $('screen-game')?.querySelector('.game-layout');
   if (layout) layout.style.display = '';
