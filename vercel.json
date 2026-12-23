@@ -1,8 +1,10 @@
 {
+  "framework": null,
   "buildCommand": "node build.js",
-  "outputDirectory": ".",
+  "outputDirectory": "public",
+  "devCommand": "npx serve . -l $PORT",
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {

@@ -6,8 +6,8 @@ node_modules/
 .env.local
 .env.*.local
 
-# Generated at build time from env vars
-src/config.js
+# Build output (static files copied by build.js)
+public/
 
 # Vercel
 .vercel/
@@ -18,3 +18,5 @@ src/config.js
 # Editor
 .vscode/
 .idea/
+.vercel
+.env*

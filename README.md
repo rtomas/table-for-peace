@@ -4,77 +4,61 @@ A real-time multiplayer backgammon game that matches players from different coun
 
 ---
 
-## Deploy in 4 steps
+## Architecture
 
-### 1. Create a Supabase project
-
-1. Go to [supabase.com](https://supabase.com) and create a free account
-2. Click **New project**, give it a name, choose a region, set a database password
-3. Wait for the project to finish provisioning (~1 min)
-
-### 2. Set up the database
-
-1. In your Supabase dashboard go to **SQL Editor**
-2. Paste the entire contents of `schema.sql` and click **Run**
-3. Go to **Database → Replication** and enable Realtime for:
-   - `game_state` — UPDATE events
-   - `games` — INSERT and UPDATE events
-
-### 3. Enable anonymous auth
-
-1. In your Supabase dashboard go to **Authentication → Providers**
-2. Find **Anonymous Sign-ins** and toggle it on
-
-### 4. Add your Supabase credentials
-
-Find these values in your Supabase dashboard under **Project Settings → API**:
-- **Project URL** → `SUPABASE_URL`
-- **anon / public** key → `SUPABASE_ANON`
-
-Set them as environment variables in Vercel (see step below) — `src/config.js` is generated automatically at deploy time from those variables.
+- **Static frontend** (`index.html`, `src/`, `styles/`, `assets/`) — copied to `public/` by `build.js`.
+- **API** (`api/*.js`) — Vercel Functions that talk to **Neon** Postgres via `@neondatabase/serverless`.
+  - `POST /api/auth` — anonymous sign-in; returns a signed `{ id, token }` kept in localStorage.
+  - `POST /api/lobby` — matchmaking; the waiting client re-calls it every ~1.5s. `DELETE` leaves.
+  - `GET /api/game?id=` — game snapshot + presence heartbeat, polled ~1/s. `POST` for move / complete / abandon / react.
+- **Realtime** is done by polling (turn-based, so ~1s latency is fine). Presence = "opponent polled within 6s".
 
 ---
 
-## Deploy to Vercel
+## Deploy
 
-### Option A — GitHub (recommended)
+### 1. Create the Neon database
 
-1. Push this repo to GitHub
-2. Go to [vercel.com](https://vercel.com) and click **Add New Project**
-3. Import your GitHub repository
-4. Before deploying, go to **Environment Variables** and add:
-   - `SUPABASE_URL` = your project URL (e.g. `https://xxxx.supabase.co`)
-   - `SUPABASE_ANON_KEY` = your anon/public key
-5. Click **Deploy**
+Easiest: in your Vercel project go to **Storage → Create Database → Neon** (Marketplace).
+This creates the database and sets `DATABASE_URL` in the project's environment variables.
 
-Every `git push` to `main` will auto-deploy. To update credentials later: go to **Project Settings → Environment Variables** in Vercel and redeploy.
+(Or create a project at [neon.tech](https://neon.tech) and add its pooled connection string as `DATABASE_URL` yourself.)
 
-### Option B — Vercel CLI
+### 2. Create the schema
+
+In the Neon Console go to **SQL Editor**, paste `schema.sql` and run it — or:
 
 ```bash
-npm i -g vercel
-vercel
+psql "$DATABASE_URL" -f schema.sql
 ```
 
-Follow the prompts. No framework preset needed.
+The script is idempotent; re-run it after schema changes.
+
+### 3. Set environment variables in Vercel
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | Neon connection string (set automatically by the integration) |
+| `AUTH_SECRET` | random string, 32+ chars — e.g. `openssl rand -base64 32` |
+
+Changing `AUTH_SECRET` invalidates existing anonymous identities (clients get a new one automatically).
+
+### 4. Deploy
+
+Push to GitHub and import the repo in Vercel (no framework preset needed — `vercel.json` sets everything), or run `npx vercel`.
 
 ---
 
 ## Local development
 
-Serve the project with any static file server:
-
 ```bash
-# Python
-python3 -m http.server 8080
-
-# Node
-npx serve . 
-
-# Or any other static server
+pnpm install
+npx vercel link          # once
+npx vercel env pull      # writes DATABASE_URL + AUTH_SECRET to .env.local
+pnpm dev                 # vercel dev: static site + /api functions
 ```
 
-Open `http://localhost:8080` in two browser tabs (or two different browsers) to test multiplayer locally. Both tabs will connect through Supabase.
+Open the printed URL in two browser tabs (or two browsers) to test multiplayer locally.
 
 ---
 
@@ -82,14 +66,19 @@ Open `http://localhost:8080` in two browser tabs (or two different browsers) to 
 
 ```
 ├── index.html          # Single-page app shell
-├── schema.sql          # Supabase database schema + RPC functions
+├── schema.sql          # Neon/Postgres schema + matchmaking function
+├── build.js            # Copies static files to public/ for Vercel
+├── api/                # Vercel Functions (Neon access, auth)
+│   ├── auth.js
+│   ├── lobby.js
+│   ├── game.js
+│   └── _lib/           # db + token helpers (not routes)
 ├── src/
-│   ├── config.js       # Supabase URL + anon key (edit before deploying)
 │   ├── main.js         # App entry: screens, auth, matchmaking, game loop
+│   ├── net/            # Client API layer: auth, matchmaking, game polling, presence
 │   ├── game/
 │   │   └── backgammon.js   # Pure game logic (moves, rules, win detection)
-│   ├── renderer/
-│   │   └── boardLayer.js   # Canvas board rendering
+│   ├── renderer/       # Canvas rendering
 │   └── ui/
 │       └── reactions.js    # Emoji reactions + peace mechanic
 └── styles/

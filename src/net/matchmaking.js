@@ -1,112 +1,78 @@
-import { getSupabase } from './client.js';
+import { api } from './api.js';
+
+const LOBBY_POLL_MS = 1500;
 
 /**
- * Attempt to claim a match via the RPC function.
+ * Attempt to claim a match. Re-calling this while waiting keeps us alive in
+ * the lobby and picks up a match made by another player.
  *
- * @param {string} userId
- * @param {string} country - ISO 3166-1 alpha-2
- * @param {string} name
- * @param {boolean} anyCountry - if true, ignores country constraint
- * @returns {object|null} - match info if found, null if waiting
+ * @returns {object|null} { game_id, player_role, opp_country, opp_name } or null if waiting
  */
 export async function claimMatch(userId, country, name, anyCountry = false) {
-  const supabase = getSupabase();
-  const rpcName = anyCountry ? 'claim_lobby_match_any' : 'claim_lobby_match';
-
-  const { data, error } = await supabase.rpc(rpcName, {
-    p_user_id: userId,
-    p_country: country,
-    p_name: name,
+  const { match } = await api('/api/lobby', {
+    method: 'POST',
+    body: { country, name, anyCountry },
   });
-
-  if (error) throw error;
-  if (!data || data.length === 0) return null;
-
-  return data[0]; // { game_id, player_role, opp_country, opp_name }
-}
-
-/**
- * Subscribe to game creation for this user (as player1).
- * Calls onMatch when a game row appears with player1_id = userId.
- *
- * @param {string} userId
- * @param {function} onMatch - called with game row
- * @returns channel (call .unsubscribe() to cancel)
- */
-export function subscribeToLobbyMatch(userId, onMatch) {
-  const supabase = getSupabase();
-
-  return supabase
-    .channel(`lobby-match:${userId}`)
-    .on('postgres_changes', {
-      event: 'INSERT',
-      schema: 'public',
-      table: 'games',
-      filter: `player1_id=eq.${userId}`,
-    }, ({ new: row }) => {
-      onMatch({
-        game_id:     row.id,
-        player_role: 1,
-        opp_country: row.country0,
-        opp_name:    row.name0,
-      });
-    })
-    .subscribe();
+  return match;
 }
 
 /**
  * Remove self from lobby.
  */
 export async function leaveLobby(userId) {
-  const supabase = getSupabase();
-  await supabase.from('lobby').delete().eq('user_id', userId);
+  await api('/api/lobby', { method: 'DELETE', keepalive: true }).catch(err => {
+    console.warn('leaveLobby failed:', err);
+  });
 }
 
 /**
- * Full matchmaking flow with timeout.
+ * Full matchmaking flow: poll the lobby until matched or cancelled.
  *
- * @param {object} params - { userId, country, name, onWaiting, onPlayAnyone, onMatch }
- * @returns {function} cancel function
+ * @param {object} params - { userId, country, name, onWaiting, onMatch }
+ * @returns {{ cancel: function }}
  */
 export function startMatchmaking({ userId, country, name, onWaiting, onMatch }) {
   let cancelled = false;
-  let lobbyChannel = null;
+  let timer = null;
+  let notifiedWaiting = false;
 
-  async function attempt(anyCountry) {
+  async function attempt() {
     if (cancelled) return;
 
     try {
-      const match = await claimMatch(userId, country, name, anyCountry);
+      const match = await claimMatch(userId, country, name, true);
 
       if (match) {
+        if (cancelled) {
+          // We claimed someone after the user cancelled — release them.
+          api('/api/game', { method: 'POST', body: { id: match.game_id, action: 'abandon' } })
+            .catch(() => {});
+          return;
+        }
+        cancelled = true;
         onMatch(match);
         return;
       }
 
-      // Waiting — subscribe for opponent to find us
-      if (lobbyChannel) lobbyChannel.unsubscribe();
-      lobbyChannel = subscribeToLobbyMatch(userId, (match) => {
-        if (cancelled) return;
-        cleanup();
-        onMatch(match);
-      });
-
-      onWaiting?.();
-
+      if (!notifiedWaiting) {
+        notifiedWaiting = true;
+        onWaiting?.();
+      }
     } catch (err) {
       console.error('Matchmaking error:', err);
     }
+
+    if (!cancelled) timer = setTimeout(attempt, LOBBY_POLL_MS);
   }
 
-  function cleanup() {
-    cancelled = true;
-    if (lobbyChannel) {
-      lobbyChannel.unsubscribe();
-      lobbyChannel = null;
-    }
-  }
+  attempt();
 
-  attempt(true);
-
-  return { cancel: cleanup };
+  return {
+    cancel() {
+      if (cancelled) return;
+      cancelled = true;
+      clearTimeout(timer);
+      leaveLobby(userId);
+    },
+  };
 }

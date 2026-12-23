@@ -1,5 +1,5 @@
 /**
- * Pure backgammon game logic — zero DOM, zero Supabase.
+ * Pure backgammon game logic — zero DOM, zero networking.
  * All functions are pure (no mutation of inputs).
  *
  * Board encoding: board[i] represents point (i+1).

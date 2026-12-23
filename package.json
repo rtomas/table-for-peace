@@ -1,7 +1,12 @@
 {
   "name": "backgammon-for-peace",
   "version": "1.0.0",
+  "type": "module",
   "scripts": {
-    "dev": "node build.js && npx serve . -l 3000"
+    "dev": "npx vercel dev",
+    "build": "node build.js"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2"
   }
 }

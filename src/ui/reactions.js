@@ -1,6 +1,7 @@
 /**
- * Emoji reactions via Supabase Realtime Broadcast.
- * Reactions are ephemeral — never written to the database.
+ * Emoji reactions, synced through the game channel (see src/net/presence.js).
+ * Each player's latest reaction is stored on the game row and picked up by
+ * the opponent's poller.
  *
  * Peace mechanic: when both players have sent a reaction, the game ends
  * peacefully. Each player's chosen icon appears large on their side of the
@@ -46,7 +47,7 @@ export function resetPeaceState() {
 
 /**
  * Attach broadcast listener for reactions.
- * @param {object} channel - Supabase Realtime channel
+ * @param {object} channel - game channel from setupPresence()
  * @param {number} myPlayerIndex
  * @param {function} onBothPeace - called with (myEmoji, oppEmoji) when both committed
  */
@@ -54,12 +55,10 @@ export function setupReactions(channel, myPlayerIndex, onBothPeace) {
   onBothPeaceCb = onBothPeace ?? null;
   if (!channel) return;
 
-  channel.on('broadcast', { event: 'reaction' }, ({ payload }) => {
-    if (payload.from !== myPlayerIndex) {
-      oppPeaceEmoji = payload.emoji;
-      setPeaceIcon(payload.emoji, false);
-      checkBothPeace();
-    }
+  channel.onReaction((emoji) => {
+    oppPeaceEmoji = emoji;
+    setPeaceIcon(emoji, false);
+    checkBothPeace();
   });
 }
 
@@ -74,11 +73,7 @@ export function sendReaction(channel, emoji, myPlayerIndex) {
   myPeaceEmoji = emoji;
   setPeaceIcon(emoji, true);
 
-  channel?.send({
-    type: 'broadcast',
-    event: 'reaction',
-    payload: { emoji, from: myPlayerIndex },
-  });
+  channel?.sendReaction(emoji);
 
   checkBothPeace();
 }

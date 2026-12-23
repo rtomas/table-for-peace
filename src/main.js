@@ -6,11 +6,11 @@
 import { initScreens, showScreen } from './ui/screens.js';
 import { mountCountryPicker, codeToFlag } from './ui/countryPicker.js';
 import { initReactionBar, setupReactions, sendReaction, resetPeaceState, triggerBotReaction } from './ui/reactions.js';
-import { signInAnonymously } from './supabase/auth.js';
-import { startMatchmaking, leaveLobby } from './supabase/matchmaking.js';
+import { signInAnonymously } from './net/auth.js';
+import { startMatchmaking, leaveLobby } from './net/matchmaking.js';
 import { pickBotMove } from './game/bot.js';
-import { subscribeToGameState, subscribeToGame, commitMove, fetchGameState, fetchGame, abandonGame, completeGame } from './supabase/gameSync.js';
-import { setupPresence } from './supabase/presence.js';
+import { subscribeToGameState, subscribeToGame, commitMove, fetchGameState, fetchGame, abandonGame, completeGame } from './net/gameSync.js';
+import { setupPresence } from './net/presence.js';
 import { Renderer } from './renderer/renderer.js';
 import {
   INITIAL_BOARD, INITIAL_BAR, INITIAL_BORNE_OFF, PHASE,
